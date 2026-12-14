@@ -1,0 +1,11 @@
+$ ./mysql.sh chardon-rds sql/02-after-snapshot.sql
++----+---------------+
+| id | name          |
++----+---------------+
+|  1 | Alice Johnson |
+|  2 | Bob Smith     |
+|  3 | Carol Davis   |
+|  4 | David Wilson  |
+|  6 | Frank Miller  |
+|  7 | Grace Hopper  |
++----+---------------+

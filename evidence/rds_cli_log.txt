@@ -1,0 +1,87 @@
+# Week 4 Day 1 Challenge 2 – AWS RDS CLI log (us-east-1)
+$ aws ec2 create-security-group --group-name chardon-MySQLSG --vpc-id vpc-087ca062ead18dc4c  -> sg-0b62767b4c236dbab
+
+$ aws ec2 authorize-security-group-ingress --group-id sg-0b62767b4c236dbab --protocol tcp --port 3306 --cidr <my-public-ip>/32   [exit 0]
+
+===== 2026-12-14T21:43:20Z =====
+$ aws rds create-db-instance --db-instance-identifier chardon-rds --engine mysql --engine-version 8.4.11 --db-instance-class db.t3.micro --allocated-storage 20 --storage-type gp2 --master-username chardon --manage-master-user-password --vpc-security-group-ids sg-0b62767b4c236dbab --publicly-accessible --backup-retention-period 1 --no-multi-az --no-deletion-protection --tags Key=Owner,Value=chardon Key=Project,Value=w4d1-challenge-2 --query DBInstance.[DBInstanceIdentifier,DBInstanceStatus,Engine,EngineVersion,DBInstanceClass,AllocatedStorage] --output text
+chardon-rds	creating	mysql	8.4.11	db.t3.micro	20
+[exit 0]
+
+===== 2026-12-14T21:52:21Z =====
+$ aws rds describe-db-instances --db-instance-identifier chardon-rds --query DBInstances[0].{id:DBInstanceIdentifier,status:DBInstanceStatus,engine:Engine,version:EngineVersion,class:DBInstanceClass,storage:AllocatedStorage,type:StorageType,public:PubliclyAccessible,endpoint:Endpoint.Address,port:Endpoint.Port,sg:VpcSecurityGroups[0].VpcSecurityGroupId,vpc:DBSubnetGroup.VpcId,az:AvailabilityZone} --output table
+----------------------------------------------------------------------
+|                         DescribeDBInstances                        |
++----------+---------------------------------------------------------+
+|  az      |  us-east-1b                                             |
+|  class   |  db.t3.micro                                            |
+|  endpoint|  chardon-rds.chzveui56egk.us-east-1.rds.amazonaws.com   |
+|  engine  |  mysql                                                  |
+|  id      |  chardon-rds                                            |
+|  port    |  3306                                                   |
+|  public  |  True                                                   |
+|  sg      |  sg-0b62767b4c236dbab                                   |
+|  status  |  available                                              |
+|  storage |  20                                                     |
+|  type    |  gp2                                                    |
+|  version |  8.4.11                                                 |
+|  vpc     |  vpc-087ca062ead18dc4c                                  |
++----------+---------------------------------------------------------+
+[exit 0]
+
+$ aws ec2 authorize-security-group-ingress --group-id sg-0b62767b4c236dbab --protocol tcp --port 3306 --cidr <my-network>/24   # my IP rotates within a /24 (VPN pool)
+$ aws ec2 revoke-security-group-ingress --group-id sg-0b62767b4c236dbab --protocol tcp --port 3306 --cidr <old-single-ip>/32
+[exit 0]
+
+## Hands-on 1: create a snapshot
+===== 2026-12-14T21:56:15Z =====
+$ aws rds create-db-snapshot --db-instance-identifier chardon-rds --db-snapshot-identifier chardon-rds-snapshot-1 --tags Key=Owner,Value=chardon --query DBSnapshot.[DBSnapshotIdentifier,Status,SnapshotType] --output text
+chardon-rds-snapshot-1	creating	manual
+[exit 0]
+
+===== 2026-12-14T21:59:21Z =====
+$ aws rds describe-db-snapshots --db-snapshot-identifier chardon-rds-snapshot-1 --query DBSnapshots[0].{snapshot:DBSnapshotIdentifier,source:DBInstanceIdentifier,status:Status,type:SnapshotType,engine:Engine,version:EngineVersion,sizeGiB:AllocatedStorage,created:SnapshotCreateTime} --output table
+--------------------------------------------------
+|               DescribeDBSnapshots              |
++----------+-------------------------------------+
+|  created |  2026-12-14T21:56:29.976000+00:00   |
+|  engine  |  mysql                              |
+|  sizeGiB |  20                                 |
+|  snapshot|  chardon-rds-snapshot-1             |
+|  source  |  chardon-rds                        |
+|  status  |  available                          |
+|  type    |  manual                             |
+|  version |  8.4.11                             |
++----------+-------------------------------------+
+[exit 0]
+
+## Hands-on 2: restore from the snapshot
+===== 2026-12-14T21:59:32Z =====
+$ aws rds restore-db-instance-from-db-snapshot --db-instance-identifier chardon-rds-restored --db-snapshot-identifier chardon-rds-snapshot-1 --db-instance-class db.t3.micro --vpc-security-group-ids sg-0b62767b4c236dbab --publicly-accessible --no-multi-az --tags Key=Owner,Value=chardon Key=Project,Value=w4d1-challenge-2 --query DBInstance.[DBInstanceIdentifier,DBInstanceStatus] --output text
+chardon-rds-restored	creating
+[exit 0]
+
+===== 2026-12-14T22:13:35Z =====
+$ aws rds describe-db-instances --db-instance-identifier chardon-rds-restored --query DBInstances[0].{id:DBInstanceIdentifier,status:DBInstanceStatus,engine:Engine,version:EngineVersion,class:DBInstanceClass,endpoint:Endpoint.Address,secret:MasterUserSecret.SecretStatus} --output table
+-------------------------------------------------------------------------------
+|                             DescribeDBInstances                             |
++----------+------------------------------------------------------------------+
+|  class   |  db.t3.micro                                                     |
+|  endpoint|  chardon-rds-restored.chzveui56egk.us-east-1.rds.amazonaws.com   |
+|  engine  |  mysql                                                           |
+|  id      |  chardon-rds-restored                                            |
+|  secret  |  None                                                            |
+|  status  |  available                                                       |
+|  version |  8.4.11                                                          |
++----------+------------------------------------------------------------------+
+[exit 0]
+
+===== 2026-12-14T22:13:37Z =====
+$ aws rds describe-events --source-type db-instance --source-identifier chardon-rds-restored --duration 120 --query Events[].[Date,Message] --output text
+2026-12-14T22:02:07.833000+00:00	Binlog position from crash recovery is mysql-bin-changelog.000005 490
+2026-12-14T22:02:18.486000+00:00	DB instance restarted
+2026-12-14T22:02:33.770000+00:00	Restored from snapshot chardon-rds-snapshot-1
+2026-12-14T22:03:47.151000+00:00	Backing up DB instance
+2026-12-14T22:06:20.009000+00:00	Finished DB Instance backup
+[exit 0]
+
