@@ -1,0 +1,37 @@
+# Week 4 Day 1 Challenge 2 cleanup (run from a Claude session after screenshots)
+===== 2026-12-15T03:03:06Z =====
+$ aws rds delete-db-instance --db-instance-identifier chardon-rds-restored --skip-final-snapshot --query DBInstance.DBInstanceStatus --output text
+deleting
+[exit 0]
+
+===== 2026-12-15T03:03:07Z =====
+$ aws rds delete-db-instance --db-instance-identifier chardon-rds --skip-final-snapshot --delete-automated-backups --query DBInstance.DBInstanceStatus --output text
+deleting
+[exit 0]
+
+===== 2026-12-15T03:03:08Z =====
+$ aws rds wait db-instance-deleted --db-instance-identifier chardon-rds-restored
+[exit 0]
+
+===== 2026-12-15T03:04:40Z =====
+$ aws rds wait db-instance-deleted --db-instance-identifier chardon-rds
+[exit 0]
+
+===== 2026-12-15T03:04:41Z =====
+$ aws rds delete-db-snapshot --db-snapshot-identifier chardon-rds-snapshot-1 --query DBSnapshot.Status --output text
+deleted
+[exit 0]
+
+===== 2026-12-15T03:04:42Z =====
+$ aws ec2 delete-security-group --group-id sg-0b62767b4c236dbab
+{
+    "Return": true,
+    "GroupId": "sg-0b62767b4c236dbab"
+}
+[exit 0]
+
+===== 2026-12-15T03:04:43Z =====
+$ aws rds describe-db-instances --query DBInstances[?starts_with(DBInstanceIdentifier,'chardon-rds')].DBInstanceIdentifier --output text
+[exit 0]
+
+TEARDOWN-D1C2-DONE
